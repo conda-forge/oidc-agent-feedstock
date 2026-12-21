@@ -11,21 +11,32 @@ source:
   url: https://github.com/indigo-dc/oidc-agent/archive/refs/tags/v${{ version }}.tar.gz
   sha256: c7e28d90c87ccd12f879375c25890f658e2993d8a4839400401d43e67cc58f78
   patches:
+    # oidc-prompt needs gtk+-3.0 and webkit2gtk, which conda-forge lacks, and
+    # the Makefile has no switch to leave it out
     - 0001-Disable-oidc-prompt.patch
 
 build:
-  number: 0
+  number: 1
   # Upstream only builds the CLI tools on Windows against the MSYS2 POSIX
   # runtime and recommends WSL instead, where the linux-64 package works.
   skip:
     - win
+  dynamic_linking:
+    overlinking_behavior: error
+    overdepending_behavior: error
+    # rattler-build 0.77-0.81 reports oidc-token linking this package's own
+    # liboidc-agent through its SONAME symlink as overlinking
+    # (prefix-dev/rattler-build#3005, fixed by #2975); drop once CI uses 0.82
+    missing_dso_allowlist:
+      - if: linux
+        then: lib/liboidc-agent.so.*
 
 requirements:
   build:
     - ${{ compiler('c') }}
     - ${{ stdlib('c') }}
     - make
-    - pkg-config
+    - pkgconf
     - sed
     - help2man
   host:
@@ -38,6 +49,9 @@ requirements:
   run:
     # used by oidc-agent-service
     - jq
+  run_exports:
+    # liboidc-agent SONAME is liboidc-agent.so.5
+    - ${{ pin_subpackage('oidc-agent', upper_bound='x') }}
 
 tests:
   - package_contents:
